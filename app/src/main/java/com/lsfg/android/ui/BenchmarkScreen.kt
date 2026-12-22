@@ -68,15 +68,8 @@ fun BenchmarkScreen(nav: NavHostController) {
     }
 
     var lastError by remember { mutableStateOf<String?>(null) }
-    // Polled controller state. We poll on a 200 ms cadence because the
-    // controller has no Flow API — it stores a plain AtomicReference. 200 ms
-    // is fine for a "remaining seconds" UI; the underlying sampling runs at
-    // 100 ms native cadence, fully decoupled.
     var controllerState by remember { mutableStateOf<BenchmarkController.State>(BenchmarkController.State.Idle) }
     var lastReport by remember { mutableStateOf<File?>(null) }
-    // Probe once: shows the user upfront whether the dual FP32/FP16 pass will
-    // run. Same gate the in-app FP16 toggle uses — needs both shaderFloat16
-    // on the GPU and the fp16/ shader cache populated.
     val fp16Supported = remember {
         val cacheDir = java.io.File(ctx.filesDir, "spirv").absolutePath
         runCatching { com.lsfg.android.session.NativeBridge.isFramegenFp16Supported(cacheDir) }.getOrDefault(false)
@@ -85,9 +78,6 @@ fun BenchmarkScreen(nav: NavHostController) {
     LaunchedEffect(Unit) {
         while (true) {
             controllerState = BenchmarkController.currentState()
-            // Pick up a freshly produced report from the service. The service
-            // sets this slot AFTER triggering its own share chooser, but the
-            // user might dismiss it — keep the file so they can re-share.
             val produced = LsfgForegroundService.lastBenchmarkReport
             if (produced != null && produced != lastReport) {
                 lastReport = produced
@@ -109,8 +99,6 @@ fun BenchmarkScreen(nav: NavHostController) {
             lastError = ctx.getString(R.string.benchmark_requires_target)
             return@rememberLauncherForActivityResult
         }
-        // Launch the target so MediaProjection has a foreground app to
-        // capture; identical pattern to HomeScreen's start path.
         ctx.packageManager.getLaunchIntentForPackage(target)?.let { launch ->
             ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -177,7 +165,6 @@ fun BenchmarkScreen(nav: NavHostController) {
                 }
             }
 
-            // Live progress card while a benchmark is running.
             val running = controllerState as? BenchmarkController.State.Running
             if (running != null) {
                 LsfgCard(accent = true) {
@@ -201,11 +188,9 @@ fun BenchmarkScreen(nav: NavHostController) {
                             )
                     }
                     Text(text = label, style = MaterialTheme.typography.titleMedium)
-                    // Surface the active precision pass so the user sees the
-                    // FP32→FP16 transition mid-benchmark instead of guessing.
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Precision: ${running.precision.label}",
+                        text = stringResource(R.string.benchmark_precision, running.precision.label),
                         style = MaterialTheme.typography.bodySmall,
                         color = LsfgPrimary,
                     )
@@ -226,7 +211,6 @@ fun BenchmarkScreen(nav: NavHostController) {
                 }
             }
 
-            // Result card after a completed run.
             if (completed != null) {
                 LsfgCard(accent = true) {
                     Text(
@@ -267,14 +251,13 @@ fun BenchmarkScreen(nav: NavHostController) {
 
         Spacer(Modifier.height(16.dp))
 
-        // Bottom action: start / share. Disabled while running.
         val canStart = state.shadersReady && state.targetPackage != null &&
             controllerState !is BenchmarkController.State.Running
         if (controllerState !is BenchmarkController.State.Running) {
             Button(
                 onClick = {
                     lastError = null
-                    BenchmarkController.acknowledge() // clear any stale Completed/Failed
+                    BenchmarkController.acknowledge()
                     val target = state.targetPackage
                     if (target == null) {
                         lastError = ctx.getString(R.string.benchmark_requires_target)
@@ -288,10 +271,6 @@ fun BenchmarkScreen(nav: NavHostController) {
                         lastError = ctx.getString(R.string.perm_overlay_missing)
                         return@Button
                     }
-                    // Honour the user's capture-source preference instead of
-                    // forcing MediaProjection. Shizuku and Root skip the system
-                    // recording dialog entirely — same pattern HomeScreen uses
-                    // for normal sessions.
                     when (state.captureSource) {
                         CaptureSource.SHIZUKU -> {
                             ctx.packageManager.getLaunchIntentForPackage(target)?.let { launch ->
@@ -348,7 +327,7 @@ fun BenchmarkScreen(nav: NavHostController) {
                     }
                     val intent = BenchmarkLogWriter.buildShareIntent(ctx, file)
                     ctx.startActivity(
-                        Intent.createChooser(intent, "Share LSFG benchmark report")
+                        Intent.createChooser(intent, ctx.getString(R.string.share_benchmark_report))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 },
