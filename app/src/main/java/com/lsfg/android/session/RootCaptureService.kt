@@ -1,5 +1,6 @@
 package com.lsfg.android.session
 
+import com.lsfg.android.R
 import android.content.Intent
 import android.os.IBinder
 import android.os.SystemClock
@@ -58,7 +59,7 @@ class RootCaptureService : RootService() {
             val capture = runCatching { PrivilegedScreenCapture(width, height, targetUid) }
                 .getOrElse { e ->
                     Log.w(TAG, "Unable to initialize privileged capture", e)
-                    callback.onError("Root capture unavailable: ${e.message ?: e.javaClass.simpleName}")
+                    callback.onError(getString(R.string.capture_err_root_unavailable, e.message ?: e.javaClass.simpleName))
                     running.set(false)
                     return
                 }
@@ -71,7 +72,7 @@ class RootCaptureService : RootService() {
                 val hb = runCatching { capture.captureHardwareBuffer() }
                     .onFailure {
                         Log.w(TAG, "captureHardwareBuffer failed", it)
-                        callback.onError("Root capture failed: ${it.message ?: it.javaClass.simpleName}")
+                        callback.onError(getString(R.string.capture_err_root_failed, it.message ?: it.javaClass.simpleName))
                     }
                     .getOrNull()
 

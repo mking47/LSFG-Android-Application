@@ -68,7 +68,7 @@ fun LegalScreen(nav: NavHostController) {
             }
             LsfgCard(accent = true) {
                 Text(
-                    text = "IMPORTANT",
+                    text = stringResource(R.string.legal_important),
                     style = MaterialTheme.typography.labelSmall,
                     color = LsfgPrimary,
                 )
