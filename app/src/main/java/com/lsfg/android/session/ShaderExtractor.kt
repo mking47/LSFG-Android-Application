@@ -1,5 +1,7 @@
 package com.lsfg.android.session
 
+import com.lsfg.android.R
+
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -33,10 +35,10 @@ object ShaderExtractor {
                 dllFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
-            } ?: return ExtractResult.Failure(-1, "Couldn't open Lossless.dll (revoked SAF permission?)")
+            } ?: return ExtractResult.Failure(-1, ctx.getString(R.string.extract_err_open))
         } catch (t: Throwable) {
             Log.e(TAG, "Copy failed", t)
-            return ExtractResult.Failure(-1, "Couldn't copy Lossless.dll: ${t.message}")
+            return ExtractResult.Failure(-1, ctx.getString(R.string.extract_err_copy, t.message.orEmpty()))
         }
 
         val sha = sha256(dllFile)
@@ -46,14 +48,14 @@ object ShaderExtractor {
             NativeBridge.extractShaders(dllFile.absolutePath, sha, cacheDir.absolutePath)
         } catch (t: Throwable) {
             Log.e(TAG, "Native extractShaders threw", t)
-            return ExtractResult.Failure(-1, "Native crash: ${t.message}")
+            return ExtractResult.Failure(-1, ctx.getString(R.string.extract_err_native_crash, t.message.orEmpty()))
         } finally {
             // We always delete the DLL copy — we never want to keep it around, licensed or not.
             dllFile.delete()
         }
 
         if (code != 0) {
-            return ExtractResult.Failure(code, describe(code))
+            return ExtractResult.Failure(code, describe(ctx, code))
         }
 
         // Second line of defense: have the device driver load every SPIR-V we just wrote.
@@ -63,25 +65,25 @@ object ShaderExtractor {
             NativeBridge.probeShaders(cacheDir.absolutePath)
         } catch (t: Throwable) {
             Log.e(TAG, "probeShaders threw", t)
-            return ExtractResult.Failure(-1, "Native crash during shader probe: ${t.message}")
+            return ExtractResult.Failure(-1, ctx.getString(R.string.extract_err_probe_crash, t.message.orEmpty()))
         }
         return if (probe == 0) {
             ExtractResult.Success
         } else {
-            ExtractResult.Failure(probe, describe(probe))
+            ExtractResult.Failure(probe, describe(ctx, probe))
         }
     }
 
-    private fun describe(code: Int): String = when (code) {
-        0 -> "ok"
-        -1 -> "The selected file couldn't be parsed as a Windows DLL. Make sure you picked the real Lossless.dll."
-        -2 -> "Lossless.dll is missing shaders this app needs. Update Lossless Scaling and try again."
-        -3 -> "One of the shaders failed DXBC→SPIR-V translation. Your Lossless Scaling version may not be supported yet."
-        -4 -> "Couldn't write translated shaders to the app's storage."
-        -10 -> "No Vulkan loader on this device — LSFG needs Vulkan 1.1+."
-        -11 -> "Extracted SPIR-V cache is missing files. Try re-extracting."
-        -12 -> "This device's Vulkan driver rejected one of the shaders. Your GPU may not be compatible."
-        else -> "Unknown error ($code)"
+    private fun describe(ctx: Context, code: Int): String = when (code) {
+        0 -> ctx.getString(R.string.extract_code_ok)
+        -1 -> ctx.getString(R.string.extract_code_1)
+        -2 -> ctx.getString(R.string.extract_code_2)
+        -3 -> ctx.getString(R.string.extract_code_3)
+        -4 -> ctx.getString(R.string.extract_code_4)
+        -10 -> ctx.getString(R.string.extract_code_10)
+        -11 -> ctx.getString(R.string.extract_code_11)
+        -12 -> ctx.getString(R.string.extract_code_12)
+        else -> ctx.getString(R.string.extract_code_unknown, code)
     }
 
     private fun sha256(file: File): String {

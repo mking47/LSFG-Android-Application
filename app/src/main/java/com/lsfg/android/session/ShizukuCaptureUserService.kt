@@ -1,5 +1,6 @@
 package com.lsfg.android.session
 
+import com.lsfg.android.LsfgApplication
 import android.hardware.HardwareBuffer
 import android.os.SystemClock
 import android.util.Log
@@ -52,7 +53,7 @@ class ShizukuCaptureUserService : IShizukuCaptureService.Stub() {
         val capture = runCatching { PrivilegedScreenCapture(width, height, targetUid) }
             .getOrElse { e ->
                 Log.w(TAG, "Unable to initialize privileged capture", e)
-                callback.onError("Shizuku capture unavailable: ${e.message ?: e.javaClass.simpleName}")
+                callback.onError(LsfgApplication.appContext?.getString(com.lsfg.android.R.string.capture_err_shizuku_unavailable2, e.message ?: e.javaClass.simpleName) ?: "Shizuku capture unavailable: ${e.message ?: e.javaClass.simpleName}")
                 running.set(false)
                 return
             }
@@ -65,7 +66,7 @@ class ShizukuCaptureUserService : IShizukuCaptureService.Stub() {
             val hb = runCatching { capture.captureHardwareBuffer() }
                 .onFailure {
                     Log.w(TAG, "captureHardwareBuffer failed", it)
-                    callback.onError("Shizuku capture failed: ${it.message ?: it.javaClass.simpleName}")
+                    callback.onError(LsfgApplication.appContext?.getString(com.lsfg.android.R.string.capture_err_shizuku_failed, it.message ?: it.javaClass.simpleName) ?: "Shizuku capture failed: ${it.message ?: it.javaClass.simpleName}")
                 }
                 .getOrNull()
 
