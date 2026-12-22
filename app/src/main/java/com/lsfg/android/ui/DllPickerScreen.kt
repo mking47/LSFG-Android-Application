@@ -86,7 +86,7 @@ fun DllPickerScreen(nav: NavHostController) {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: uri.lastPathSegment ?: "Lossless.dll"
         if (!name.equals("Lossless.dll", ignoreCase = true)) {
-            pickError = "Selected file is \"$name\", expected \"Lossless.dll\". Pick the correct file."
+            pickError = ctx.getString(R.string.dll_pick_wrong_file, name)
             return@rememberLauncherForActivityResult
         }
         pickError = null
@@ -156,15 +156,15 @@ fun DllPickerScreen(nav: NavHostController) {
                 Spacer(Modifier.size(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = state.dllDisplayName ?: "No file selected",
+                        text = state.dllDisplayName ?: stringResource(R.string.dll_no_file),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = when {
-                            state.shadersReady -> "Shaders extracted and cached."
-                            state.dllDisplayName != null -> "DLL selected. Shaders not extracted yet."
+                            state.shadersReady -> stringResource(R.string.dll_shaders_ready)
+                            state.dllDisplayName != null -> stringResource(R.string.dll_selected_pending)
                             else -> stringResource(R.string.dll_status_none)
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -176,7 +176,7 @@ fun DllPickerScreen(nav: NavHostController) {
             if (extractionState is ExtractionState.Running) {
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Extracting and translating shaders…",
+                    text = stringResource(R.string.dll_extracting),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,8 +192,8 @@ fun DllPickerScreen(nav: NavHostController) {
             if (s is ExtractionState.Done) {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = if (s.success) "Extraction succeeded. SPIR-V cached."
-                    else "Extraction failed: ${s.message}",
+                    text = if (s.success) stringResource(R.string.dll_extract_ok)
+                    else stringResource(R.string.dll_extract_failed, s.message.orEmpty()),
                     color = if (s.success) LsfgStatusGood else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -211,13 +211,13 @@ fun DllPickerScreen(nav: NavHostController) {
 
         LsfgCard {
             Text(
-                text = "SOURCE",
+                text = stringResource(R.string.dll_source_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = LsfgPrimary,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Pick Lossless.dll from your own legally purchased copy of Lossless Scaling on Steam.",
+                text = stringResource(R.string.dll_source_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
