@@ -1,4 +1,5 @@
 package com.lsfg.android.session
+import com.lsfg.android.R
 
 import android.content.ComponentName
 import android.content.Context
@@ -57,7 +58,7 @@ class RootCaptureEngine(private val ctx: Context) {
             val wasConnected = everConnected
             service = null
             if (!wasConnected) {
-                errorListener?.onError("Root access denied or su not available")
+                errorListener?.onError(ctx.getString(R.string.capture_err_root_denied))
             }
         }
     }
@@ -82,7 +83,7 @@ class RootCaptureEngine(private val ctx: Context) {
         val targetUid = runCatching {
             ctx.packageManager.getApplicationInfo(targetPackage, 0).uid
         }.getOrElse {
-            errorListener?.onError("Target package not found: $targetPackage")
+            errorListener?.onError(ctx.getString(R.string.capture_err_target_not_found, targetPackage))
             return
         }
 
@@ -97,7 +98,7 @@ class RootCaptureEngine(private val ctx: Context) {
             LsfgLog.i(TAG, "Root ${if (metricsOnly) "metrics" else "capture"} started pkg=$targetPackage uid=$targetUid ${width}x${height}")
         }.onFailure {
             LsfgLog.w(TAG, "Root startCapture failed", it)
-            errorListener?.onError("Root capture start failed: ${it.message ?: it.javaClass.simpleName}")
+            errorListener?.onError(ctx.getString(R.string.capture_err_root_start, it.message ?: it.javaClass.simpleName))
         }
     }
 
@@ -232,7 +233,7 @@ class RootCaptureEngine(private val ctx: Context) {
             RootService.bind(intent, connection)
         }.onFailure {
             LsfgLog.w(TAG, "RootService.bind failed", it)
-            errorListener?.onError("Root service bind failed: ${it.message ?: it.javaClass.simpleName}")
+            errorListener?.onError(ctx.getString(R.string.capture_err_root_bind, it.message ?: it.javaClass.simpleName))
         }
     }
 
@@ -250,7 +251,7 @@ class RootCaptureEngine(private val ctx: Context) {
         }
 
         override fun onError(message: String?) {
-            errorListener?.onError(message ?: "Unknown root capture error")
+            errorListener?.onError(message ?: ctx.getString(R.string.capture_err_root_unknown))
         }
 
         override fun onFrameMetrics(timestampNs: Long, frameTimeNs: Long, pacingJitterNs: Long) {
