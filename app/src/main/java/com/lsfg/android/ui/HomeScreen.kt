@@ -96,10 +96,6 @@ fun HomeScreen(nav: NavHostController) {
         }
         if (CrashReporter.hasPendingCrash(ctx)) {
             crashPreview = CrashReporter.readCrashSummary(ctx)
-            // Move the crash file aside immediately so the dialog never
-            // reappears on the next launch (e.g. if the user swipes the app
-            // away instead of tapping a button). The file is still kept
-            // under last_crash_seen.txt so the share chip can attach it.
             CrashReporter.markPendingCrashSeen(ctx)
             showCrashDialog = true
         }
@@ -134,7 +130,7 @@ fun HomeScreen(nav: NavHostController) {
                     val intent = CrashReporter.buildShareIntent(ctx)
                     if (intent != null) {
                         ctx.startActivity(
-                            Intent.createChooser(intent, "Share crash report")
+                            Intent.createChooser(intent, ctx.getString(R.string.share_crash_report))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
@@ -220,7 +216,7 @@ fun HomeScreen(nav: NavHostController) {
                 shizukuPermissionRetry?.invoke()
                 shizukuPermissionRetry = null
             } else if (requestCode == SHIZUKU_PERMISSION_REQUEST) {
-                lastError = "Shizuku permission denied."
+                lastError = ctx.getString(R.string.err_shizuku_permission_denied)
             }
         }
         Shizuku.addRequestPermissionResultListener(listener)
@@ -239,7 +235,6 @@ fun HomeScreen(nav: NavHostController) {
             .padding(top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Top bar: logo + title + quick actions
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -253,7 +248,7 @@ fun HomeScreen(nav: NavHostController) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Frame generation via Vulkan",
+                    text = stringResource(R.string.home_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -278,7 +273,7 @@ fun HomeScreen(nav: NavHostController) {
                         Toast.makeText(ctx, R.string.crash_export_none, Toast.LENGTH_SHORT).show()
                     } else {
                         ctx.startActivity(
-                            Intent.createChooser(intent, "Export diagnostic log")
+                            Intent.createChooser(intent, ctx.getString(R.string.export_log_chooser))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
@@ -286,7 +281,6 @@ fun HomeScreen(nav: NavHostController) {
             )
         }
 
-        // Hero session card with CTA
         LsfgCard(accent = true) {
             SessionCTA(
                 running = false,
@@ -329,7 +323,7 @@ fun HomeScreen(nav: NavHostController) {
                             shizukuPermissionRetry = startShizukuHybrid
                             runCatching { ShizukuCaptureEngine.requestPermission(SHIZUKU_PERMISSION_REQUEST) }
                                 .onFailure {
-                                    lastError = "Shizuku is not running or is too old. Start Shizuku, then try again."
+                                    lastError = ctx.getString(R.string.err_shizuku_not_running)
                                     shizukuPermissionRetry = null
                                 }
                         }
@@ -370,12 +364,12 @@ fun HomeScreen(nav: NavHostController) {
                 Text(
                     text = if (canStart) when (state.captureSource) {
                         CaptureSource.SHIZUKU ->
-                            "Ready to start in Shizuku capture mode. Frames are captured from the target UID so the LSFG overlay is not fed back into itself."
+                            ctx.getString(R.string.home_ready_shizuku)
                         CaptureSource.ROOT ->
-                            "Ready to start in root capture mode. Frames are captured from the target UID with root privilege — no recording dialog."
+                            ctx.getString(R.string.home_ready_root)
                         else ->
-                            "Ready to start. When Android asks what to share, choose the target app, not the entire screen."
-                    } else "Complete steps 1 and 2 below to enable the session.",
+                            ctx.getString(R.string.home_ready_mediaprojection)
+                    } else ctx.getString(R.string.home_complete_steps),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
@@ -389,10 +383,8 @@ fun HomeScreen(nav: NavHostController) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-
         }
 
-        // Limitation notice
         LsfgCard {
             Row(verticalAlignment = Alignment.Top) {
                 Box(
@@ -421,13 +413,13 @@ fun HomeScreen(nav: NavHostController) {
             LsfgCard {
                 Column {
                     Text(
-                        text = "SHIZUKU CAPTURE",
+                        text = stringResource(R.string.home_shizuku_capture_title),
                         style = MaterialTheme.typography.labelSmall,
                         color = LsfgPrimary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Uses Shizuku's privileged UID-filtered capture for the target app, avoiding MediaProjection overlay feedback. Requires the Shizuku app, Shizuku permission, and ADB or wireless debugging active before starting.",
+                        text = stringResource(R.string.home_shizuku_capture_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -439,13 +431,13 @@ fun HomeScreen(nav: NavHostController) {
             LsfgCard {
                 Column {
                     Text(
-                        text = "ROOT CAPTURE",
+                        text = stringResource(R.string.home_root_capture_title),
                         style = MaterialTheme.typography.labelSmall,
                         color = LsfgPrimary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Uses root UID-filtered capture for the target app — no MediaProjection consent dialog. Requires root access granted to LLS in your root manager (Magisk / KernelSU / APatch).",
+                        text = stringResource(R.string.home_root_capture_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -453,15 +445,12 @@ fun HomeScreen(nav: NavHostController) {
             }
         }
 
-        // Steps — 5 cards grouped by concept (prerequisite → target → frame gen/pacing →
-        // image quality → display). Post-process accelerators (GPU/NPU/CPU) are no longer
-        // separate top-level steps; they share the "Image quality" screen.
         val dllStatus = if (state.shadersReady) StatusTone.Good
         else if (state.dllDisplayName != null) StatusTone.Warn
         else StatusTone.Neutral
-        val dllLabel = if (state.shadersReady) "Ready"
-        else if (state.dllDisplayName != null) "Pending"
-        else "Required"
+        val dllLabel = if (state.shadersReady) ctx.getString(R.string.status_ready)
+        else if (state.dllDisplayName != null) ctx.getString(R.string.status_pending)
+        else ctx.getString(R.string.status_required)
 
         StepCard(
             number = 1,
@@ -479,28 +468,27 @@ fun HomeScreen(nav: NavHostController) {
         StepCard(
             number = 2,
             title = stringResource(R.string.nav_app),
-            subtitle = state.targetPackage ?: "No app selected",
+            subtitle = state.targetPackage ?: stringResource(R.string.home_no_app_selected),
             status = if (state.targetPackage != null) StatusTone.Good else StatusTone.Neutral,
-            statusLabel = if (state.targetPackage != null) "Set" else "Required",
+            statusLabel = if (state.targetPackage != null) stringResource(R.string.status_set) else stringResource(R.string.status_required),
             onClick = { nav.navigate(Routes.APP_PICKER) },
         )
 
         val frameGenSummary = if (state.lsfgEnabled) {
-            buildString {
-                append("Multiplier ${state.multiplier}× · flow ${"%.2f".format(state.flowScale)}")
-                if (state.performanceMode) append(" · perf")
-                if (state.hdrMode) append(" · HDR")
-                if (state.antiArtifacts) append(" · anti-artifacts")
-            }
+            var summary = ctx.getString(R.string.home_framegen_summary_plain, state.multiplier, "%.2f".format(state.flowScale))
+            if (state.performanceMode) summary = ctx.getString(R.string.home_framegen_summary_perf, summary)
+            if (state.hdrMode) summary = ctx.getString(R.string.home_framegen_summary_hdr, summary)
+            if (state.antiArtifacts) summary = ctx.getString(R.string.home_framegen_summary_anti, summary)
+            summary
         } else {
-            "Off — raw capture passthrough"
+            stringResource(R.string.home_lsfg_off)
         }
         StepCard(
             number = 3,
             title = stringResource(R.string.nav_framegen_pacing),
             subtitle = frameGenSummary,
             status = if (state.lsfgEnabled) StatusTone.Good else StatusTone.Neutral,
-            statusLabel = if (state.lsfgEnabled) "On" else "Off",
+            statusLabel = if (state.lsfgEnabled) stringResource(R.string.status_on) else stringResource(R.string.status_off),
             onClick = { nav.navigate(Routes.PARAMS_FRAMEGEN_PACING) },
         )
 
@@ -510,7 +498,7 @@ fun HomeScreen(nav: NavHostController) {
                 if (state.gpuPostProcessingEnabled) parts += "GPU " + gpuMethodLabel(state.gpuPostProcessingMethod)
                 if (state.npuPostProcessingEnabled) parts += "NPU ${(state.npuAmount * 100f).toInt()}%"
                 if (state.cpuPostProcessingEnabled) parts += "CPU ${(state.cpuStrength * 100f).toInt()}%"
-                if (parts.isEmpty()) append("Off") else append(parts.joinToString(" · "))
+                if (parts.isEmpty()) append(stringResource(R.string.status_off)) else append(parts.joinToString(" · "))
             }
             val imageQualityOn = state.gpuPostProcessingEnabled ||
                 state.npuPostProcessingEnabled ||
@@ -520,7 +508,7 @@ fun HomeScreen(nav: NavHostController) {
                 title = stringResource(R.string.nav_image_quality),
                 subtitle = imageQualitySummary,
                 status = if (imageQualityOn) StatusTone.Good else StatusTone.Neutral,
-                statusLabel = if (imageQualityOn) "On" else "Off",
+                statusLabel = if (imageQualityOn) stringResource(R.string.status_on) else stringResource(R.string.status_off),
                 onClick = { nav.navigate(Routes.PARAMS_IMAGE_QUALITY) },
             )
         }
@@ -528,18 +516,18 @@ fun HomeScreen(nav: NavHostController) {
         val overlayDisplaySummary = buildString {
             append(
                 when (state.captureSource) {
-                    CaptureSource.SHIZUKU -> "Shizuku capture"
-                    CaptureSource.ROOT -> "Root capture"
-                    else -> "MediaProjection"
+                    CaptureSource.SHIZUKU -> stringResource(R.string.home_capture_shizuku)
+                    CaptureSource.ROOT -> stringResource(R.string.home_capture_root)
+                    else -> stringResource(R.string.home_capture_mp)
                 },
             )
             append(" · ")
             append(
                 when (state.drawerEdge) {
-                    com.lsfg.android.prefs.DrawerEdge.LEFT -> "left handle"
-                    com.lsfg.android.prefs.DrawerEdge.RIGHT -> "right handle"
-                    com.lsfg.android.prefs.DrawerEdge.TOP -> "top handle"
-                    com.lsfg.android.prefs.DrawerEdge.BOTTOM -> "bottom handle"
+                    com.lsfg.android.prefs.DrawerEdge.LEFT -> stringResource(R.string.home_handle_left)
+                    com.lsfg.android.prefs.DrawerEdge.RIGHT -> stringResource(R.string.home_handle_right)
+                    com.lsfg.android.prefs.DrawerEdge.TOP -> stringResource(R.string.home_handle_top)
+                    com.lsfg.android.prefs.DrawerEdge.BOTTOM -> stringResource(R.string.home_handle_bottom)
                 },
             )
             if (state.fpsCounterEnabled) append(" · FPS")
@@ -550,9 +538,9 @@ fun HomeScreen(nav: NavHostController) {
             subtitle = overlayDisplaySummary,
             status = StatusTone.Neutral,
             statusLabel = when (state.captureSource) {
-                CaptureSource.SHIZUKU -> "Shizuku"
-                CaptureSource.ROOT -> "Root"
-                else -> "MP"
+                CaptureSource.SHIZUKU -> stringResource(R.string.home_status_shizuku)
+                CaptureSource.ROOT -> stringResource(R.string.home_status_root)
+                else -> stringResource(R.string.home_status_mp)
             },
             onClick = { nav.navigate(Routes.OVERLAY_DISPLAY) },
         )
@@ -568,15 +556,14 @@ fun HomeScreen(nav: NavHostController) {
             title = stringResource(R.string.nav_automatic_overlay),
             subtitle = autoSubtitle,
             status = if (autoCount > 0) StatusTone.Good else StatusTone.Neutral,
-            statusLabel = if (autoCount > 0) "On" else "Off",
+            statusLabel = if (autoCount > 0) stringResource(R.string.status_on) else stringResource(R.string.status_off),
             onClick = { nav.navigate(Routes.AUTOMATIC_OVERLAY) },
         )
 
-        // Footer actions
         LsfgCard {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "MORE",
+                    text = stringResource(R.string.home_more),
                     style = MaterialTheme.typography.labelSmall,
                     color = LsfgPrimary,
                 )
@@ -593,7 +580,7 @@ fun HomeScreen(nav: NavHostController) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 LsfgSecondaryButton(
-                    text = "Re-read legal notice",
+                    text = stringResource(R.string.home_reread_legal),
                     onClick = { nav.navigate(Routes.LEGAL) },
                     leadingIcon = Icons.Filled.Gavel,
                     modifier = Modifier.fillMaxWidth(),
@@ -606,7 +593,7 @@ fun HomeScreen(nav: NavHostController) {
                             Toast.makeText(ctx, R.string.crash_export_none, Toast.LENGTH_SHORT).show()
                         } else {
                             ctx.startActivity(
-                                Intent.createChooser(intent, "Export diagnostic log")
+                                Intent.createChooser(intent, ctx.getString(R.string.export_log_chooser))
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
                         }
@@ -660,21 +647,22 @@ private fun versionName(ctx: Context): String {
 
 private const val SHIZUKU_PERMISSION_REQUEST = 6104
 
+@Composable
 private fun gpuMethodLabel(m: com.lsfg.android.prefs.GpuPostProcessingMethod): String = when (m) {
-    com.lsfg.android.prefs.GpuPostProcessingMethod.FSR1_EASU_RCAS -> "FSR1"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.AMD_CAS -> "CAS"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.NVIDIA_NIS -> "NIS"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.LANCZOS -> "Lanczos"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.BICUBIC -> "Bicubic"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.BILINEAR -> "Bilinear"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.CATMULL_ROM -> "Catmull"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.MITCHELL_NETRAVALI -> "Mitchell"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.ANIME4K_ULTRAFAST -> "Anime4K Fast"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.ANIME4K_RESTORE -> "Anime4K Restore"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.XBRZ -> "xBRZ"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.EDGE_DIRECTED -> "Edge"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.UNSHARP_MASK -> "Unsharp"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.LUMA_SHARPEN -> "Luma"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.CONTRAST_ADAPTIVE -> "Contrast"
-    com.lsfg.android.prefs.GpuPostProcessingMethod.DEBAND -> "Deband"
+    com.lsfg.android.prefs.GpuPostProcessingMethod.FSR1_EASU_RCAS -> stringResource(R.string.home_gpu_short_fsr1)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.AMD_CAS -> stringResource(R.string.home_gpu_short_cas)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.NVIDIA_NIS -> stringResource(R.string.home_gpu_short_nis)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.LANCZOS -> stringResource(R.string.home_gpu_short_lanczos)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.BICUBIC -> stringResource(R.string.home_gpu_short_bicubic)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.BILINEAR -> stringResource(R.string.home_gpu_short_bilinear)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.CATMULL_ROM -> stringResource(R.string.home_gpu_short_catmull)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.MITCHELL_NETRAVALI -> stringResource(R.string.home_gpu_short_mitchell)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.ANIME4K_ULTRAFAST -> stringResource(R.string.home_gpu_short_anime4k_fast)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.ANIME4K_RESTORE -> stringResource(R.string.home_gpu_short_anime4k_restore)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.XBRZ -> stringResource(R.string.home_gpu_short_xbrz)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.EDGE_DIRECTED -> stringResource(R.string.home_gpu_short_edge)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.UNSHARP_MASK -> stringResource(R.string.home_gpu_short_unsharp)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.LUMA_SHARPEN -> stringResource(R.string.home_gpu_short_luma)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.CONTRAST_ADAPTIVE -> stringResource(R.string.home_gpu_short_contrast)
+    com.lsfg.android.prefs.GpuPostProcessingMethod.DEBAND -> stringResource(R.string.home_gpu_short_deband)
 }
