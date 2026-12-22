@@ -119,7 +119,7 @@ fun AppPickerScreen(nav: NavHostController) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search apps") },
+            placeholder = { Text(stringResource(R.string.app_search_hint)) },
             leadingIcon = {
                 Icon(
                     Icons.Filled.Search,
@@ -132,7 +132,7 @@ fun AppPickerScreen(nav: NavHostController) {
                     IconButton(onClick = { query = "" }) {
                         Icon(
                             Icons.Filled.Clear,
-                            contentDescription = "Clear",
+                            contentDescription = stringResource(R.string.app_search_clear),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -161,7 +161,7 @@ fun AppPickerScreen(nav: NavHostController) {
                         CircularProgressIndicator(color = LsfgPrimary)
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "Loading installed apps…",
+                            text = stringResource(R.string.app_loading),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -181,7 +181,7 @@ fun AppPickerScreen(nav: NavHostController) {
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = "No apps match \"$query\"",
+                            text = stringResource(R.string.app_no_match, query),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
