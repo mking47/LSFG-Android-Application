@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import com.lsfg.android.R
 import com.lsfg.android.prefs.LsfgPreferences
 import com.lsfg.android.prefs.VsyncRefreshOverride
 
@@ -88,25 +89,6 @@ class OverlayManager(private val ctx: Context) {
     fun show() {
         if (root != null) return
 
-        // Two host modes, controlled by the user's `trustedOverlay` preference:
-        //
-        //  - TYPE_APPLICATION_OVERLAY (default): the overlay sits below the
-        //    system bars (status bar, navigation bar, notification shade) so
-        //    the user can still pull down notifications and tap nav buttons.
-        //    Works on most devices because BLOCK_UNTRUSTED_TOUCHES is
-        //    permissive on Pixel/Samsung/Xiaomi/etc.
-        //
-        //  - TYPE_ACCESSIBILITY_OVERLAY (opt-in via preference, requires the
-        //    LsfgAccessibilityService to be bound): the overlay becomes a
-        //    trusted overlay so InputDispatcher's BLOCK_UNTRUSTED_TOUCHES
-        //    filter does not drop tap pass-through on strict AOSP builds (e.g.
-        //    Rockchip Orange Pi 5 Ultra, Android 13). Trade-off: a11y overlays
-        //    are forced into a system layer family ABOVE the status / nav
-        //    bars, so the user loses access to those bars while the session is
-        //    running. Combined with TextureView (which avoids the child BLAST
-        //    SurfaceControl that would re-introduce an untrusted occluder),
-        //    this is the only path that makes pass-through actually work on
-        //    those devices.
         val prefs = LsfgPreferences(ctx).load()
         val a11y = LsfgAccessibilityService.instance
         val useTrusted = prefs.trustedOverlay && a11y != null
@@ -121,11 +103,6 @@ class OverlayManager(private val ctx: Context) {
         requestedRefreshRateHz = wm.defaultDisplay.supportedModes
             .maxOfOrNull { it.refreshRate }
             ?: wm.defaultDisplay.refreshRate
-        // Let the native pacer align its sleeps to this display's vsync.
-        // Without it two consecutive unlockAndPost calls (gen + real, or two
-        // generated) can land in the same SurfaceFlinger slot and one gets
-        // held an extra vsync — visible as periodic stutter. The user can
-        // disable this or force a specific refresh rate via settings.
         val effectiveHz = if (!prefs.vsyncAlignmentEnabled) {
             0f
         } else if (prefs.vsyncRefreshOverride != VsyncRefreshOverride.AUTO) {
@@ -154,13 +131,6 @@ class OverlayManager(private val ctx: Context) {
         }
         Log.i(TAG, "Overlay host=${if (useTrusted) "a11y/TRUSTED" else "app/UNTRUSTED"}")
 
-        // No FLAG_NOT_TOUCHABLE: that flag, combined with TYPE_APPLICATION_OVERLAY, is
-        // what triggers the Android 12+ 0.8-alpha clamp. Pass-through is handled by an
-        // empty touchable region (installed right after addView).
-        // FLAG_SECURE is intentionally absent: on MediaTek/OEM ROMs it composites the
-        // window as opaque black on VirtualDisplays (MediaProjection), making every
-        // captured frame black. Exclusion from capture is handled by installSkipScreenshot
-        // via the eSkipScreenshot SurfaceFlinger layer flag instead.
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -190,9 +160,6 @@ class OverlayManager(private val ctx: Context) {
                     or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     or View.SYSTEM_UI_FLAG_FULLSCREEN
                     or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
-            // PRIVATE_FLAG_EXCLUDE_FROM_SCREEN_CAPTURE (0x00080000, API 31+): instructs
-            // WMS to tell SurfaceFlinger to skip this window in VirtualDisplay/screenshot
-            // composition at window-creation time — no SurfaceControl timing race.
             runCatching {
                 val f = javaClass.getDeclaredField("privateFlags")
                 f.isAccessible = true
@@ -203,31 +170,12 @@ class OverlayManager(private val ctx: Context) {
             }
         }
 
-        // FrameLayout background stays transparent — TextureView composites into
-        // its parent's hardware layer, but we still want no opaque fill behind it
-        // before the first frame arrives so the loading status text remains
-        // visible against the underlying app instead of a black slab.
         val layout = FrameLayout(ctx)
         val tex = TextureView(ctx)
-        // Must be false: isOpaque=true signals the hardware composer that the
-        // layer is always opaque, causing HWC to skip compositing underlying
-        // layers (the game) for VirtualDisplay/MediaProjection output.  With
-        // opaque=true, even an alpha=0 cleared surface appears as opaque black
-        // in the capture feed, seeding the dark feedback loop.  false lets the
-        // compositor see through transparent pixels to the game content.
         tex.isOpaque = false
         tex.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                // Re-apply skip-screenshot now that the window's SurfaceControl is
-                // guaranteed to have a valid native handle. The call in show() fires
-                // immediately after wm.addView(), where isAttachedToWindow is already
-                // true (ViewRootImpl.setView dispatches attachment synchronously) but
-                // the SurfaceControl native handle is only assigned later during
-                // relayoutWindow() — which completes before the first onSurfaceTextureAvailable.
                 installSkipScreenshot(layout)
-
-                // Pin the producer-side buffer size to the physical screen so the
-                // VirtualDisplay's frames don't get scaled by the consumer.
                 st.setDefaultBufferSize(screenW, screenH)
                 val s = Surface(st)
                 producerSurface = s
@@ -237,12 +185,6 @@ class OverlayManager(private val ctx: Context) {
                 if (s.isValid) {
                     surfaceReadyListener?.invoke(s, overlayWidth, overlayHeight)
                 }
-                // Drive TextureView redraws explicitly via Choreographer. On some
-                // devices (MediaTek/Mali) the TextureView-internal onFrameAvailable
-                // → scheduleTraversals path silently stops after the first buffer,
-                // leaving the overlay frozen on frame 1. Calling invalidate() on
-                // every VSYNC ensures updateTexImage() is called whenever a new
-                // buffer is available, regardless of the internal mechanism.
                 surfaceTextureUpdateCount = 0
                 startFrameLoop(tex)
             }
@@ -266,10 +208,6 @@ class OverlayManager(private val ctx: Context) {
                 surfaceLostListener?.invoke()
                 runCatching { producerSurface?.release() }
                 producerSurface = null
-                // Returning true tells TextureView it can release the SurfaceTexture
-                // immediately; we have no off-thread producer holding a reference
-                // beyond the native render loop, which has already been notified
-                // via surfaceLostListener and detaches before this returns.
                 return true
             }
 
@@ -319,17 +257,11 @@ class OverlayManager(private val ctx: Context) {
                 graphHeightPx,
                 Gravity.TOP or Gravity.START,
             ).apply {
-                // Position just below the FPS text so both stay in the top-left cluster.
                 topMargin = 112
                 leftMargin = 24
             },
         )
 
-        // Benchmark progress panel — pinned to the top-center of the overlay,
-        // hidden until BenchmarkController publishes a Running state. Hosts
-        // a one-line label ("Run x/y · FP16 ×3 — sampling 28s left") and a
-        // horizontal ProgressBar that fills as the current phase advances and
-        // is reset at every phase transition.
         val benchPanel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xB0000000.toInt())
@@ -378,24 +310,8 @@ class OverlayManager(private val ctx: Context) {
 
         wm.addView(layout, params)
 
-        // Mark the overlay's SurfaceControl with skipScreenshot so SurfaceFlinger
-        // excludes it from virtual-display composition (MediaProjection) while still
-        // rendering it normally on the physical display.  This prevents the feedback
-        // loop where MediaProjection captures our overlay output instead of the live
-        // game when the overlay is opaque.
         installSkipScreenshot(layout)
 
-        // Two complementary pass-through mechanisms — we install both because each
-        // is needed on a different subset of devices:
-        //   1) AttachedSurfaceControl.setTouchableRegion(empty) — the modern API
-        //      (public on API 33+, reflective on 29–32). Most reliable on Pixel /
-        //      AOSP-like ROMs.
-        //   2) ViewTreeObserver.OnComputeInternalInsetsListener with
-        //      TOUCHABLE_INSETS_REGION — the legacy SystemUI pattern that some
-        //      OEMs (Samsung One UI, Xiaomi HyperOS, OPPO ColorOS) honour even
-        //      when (1) is silently rejected.
-        // We do NOT use FLAG_NOT_TOUCHABLE, which would re-enable the Android 12+
-        // 0.8-alpha clamp.
         insetsListener = installEmptyTouchableRegion(layout)
         internalInsetsListener = installEmptyInternalInsets(layout)
         root = layout
@@ -407,11 +323,6 @@ class OverlayManager(private val ctx: Context) {
         textureView = tex
     }
 
-    /**
-     * Re-asserts the overlay as the topmost window. Call this after the target app is
-     * launched so the new foreground activity doesn't leave a stale z-order with our
-     * overlay stuck behind it.
-     */
     fun bringToFront() {
         val r = root ?: return
         val wm = hostWindowManager ?: return
@@ -421,21 +332,12 @@ class OverlayManager(private val ctx: Context) {
             .onFailure { Log.w(TAG, "bringToFront updateViewLayout failed", it) }
     }
 
-    /**
-     * Re-reads display metrics and resizes the overlay window to match a new
-     * orientation / display configuration. Idempotent; safe to call multiple
-     * times for a single rotation. The actual `wm.updateViewLayout` is posted
-     * to the root view's main-thread looper to avoid racing with WindowManager
-     * while it is still distributing the configuration change.
-     */
     fun onDisplayConfigurationChanged() {
         val r = root ?: return
         r.post { syncOverlayGeometry() }
     }
 
     fun updateStatus(line: String) {
-        // Status text was removed from the overlay; keep the API as a no-op so
-        // existing call sites in the foreground service continue to compile.
     }
 
     fun setFpsVisible(visible: Boolean) {
@@ -446,7 +348,13 @@ class OverlayManager(private val ctx: Context) {
         val v = fpsView ?: return
         val queueMs = runCatching { NativeBridge.getAverageQueueMs() }.getOrDefault(0.0)
         val latencyMs = runCatching { NativeBridge.getAverageLatencyMs() }.getOrDefault(0.0)
-        val text = "real ${"%.1f".format(capturedFps)} fps · total ${"%.1f".format(postedFps)} fps (latency: ${"%.1f".format(latencyMs)} ms · queue: ${"%.1f".format(queueMs)} ms)"
+        val text = ctx.getString(
+            R.string.fps_line_real,
+            "%.1f".format(capturedFps),
+            "%.1f".format(postedFps),
+            "%.1f".format(latencyMs),
+            "%.1f".format(queueMs),
+        )
         v.post { v.text = text }
     }
 
@@ -463,10 +371,6 @@ class OverlayManager(private val ctx: Context) {
         g.post { g.pushSample(realFps, generatedFps, realFps + generatedFps) }
     }
 
-    /**
-     * Show the benchmark progress panel (idempotent). The panel is hidden by
-     * default and only revealed while a benchmark is running.
-     */
     fun setBenchmarkProgressVisible(visible: Boolean) {
         val p = benchmarkPanel ?: return
         p.post {
@@ -478,20 +382,13 @@ class OverlayManager(private val ctx: Context) {
         }
     }
 
-    /**
-     * Update the benchmark progress panel.
-     *
-     * @param label one-line status, e.g. "Run 2/6 · FP32 ×3 — sampling"
-     * @param elapsedMs elapsed time inside the current phase
-     * @param totalMs total length of the current phase
-     */
     fun updateBenchmarkProgress(label: String, elapsedMs: Long, totalMs: Long) {
         val l = benchmarkLabel ?: return
         val b = benchmarkBar ?: return
         val clampedTotal = totalMs.coerceAtLeast(1L)
         val ratio = (elapsedMs.toFloat() / clampedTotal).coerceIn(0f, 1f)
         val remainingSec = ((clampedTotal - elapsedMs).coerceAtLeast(0L) + 999L) / 1000L
-        val text = "$label  ·  ${remainingSec}s left"
+        val text = ctx.getString(R.string.benchmark_progress_time_left, label, remainingSec)
         l.post {
             l.text = text
             b.progress = (ratio * 1000f).toInt()
@@ -521,20 +418,6 @@ class OverlayManager(private val ctx: Context) {
         hostWindowManager = null
     }
 
-    /**
-     * Publishes an empty touchable region on the overlay's root surface so
-     * InputDispatcher skips the window and events fall through to the game below.
-     *
-     * Primary path (API 33+): public `View.getRootSurfaceControl().setTouchableRegion()`.
-     * Legacy path (API 29-32): `getRootSurfaceControl()` is `@hide` but callable via
-     *   reflection (not in the blocklist). `AttachedSurfaceControl.setTouchableRegion`
-     *   has been present since API 29.
-     * The call must happen after the view is attached to a window, so we hook it
-     * into `onAttachedToWindow` / `OnAttachStateChangeListener`.
-     *
-     * Returns the attach listener (so we can detach it in hide()) or null if the
-     * reflective lookup failed on a very old device.
-     */
     private fun installEmptyTouchableRegion(host: View): Any? {
         val applyEmptyRegion: () -> Unit = {
             runCatching {
@@ -576,17 +459,6 @@ class OverlayManager(private val ctx: Context) {
         }
     }
 
-    /**
-     * Belt-and-braces touch pass-through using the SystemUI-canonical
-     * `ViewTreeObserver.OnComputeInternalInsetsListener` + `TOUCHABLE_INSETS_REGION`.
-     * Both the listener interface and `InternalInsetsInfo` are `@hide` in the public
-     * SDK (stable since API 1), so the implementation is built reflectively. On
-     * devices where this succeeds, InputDispatcher excludes our window from the
-     * touchable region and events fall through to the app underneath even if
-     * setTouchableRegion(empty) was silently rejected.
-     *
-     * Returns the proxy listener (so it can be detached in [hide]) or null on failure.
-     */
     private fun installEmptyInternalInsets(host: View): Any? {
         return runCatching {
             val internalInsetsInfoCls = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
@@ -645,8 +517,6 @@ class OverlayManager(private val ctx: Context) {
         val wm = hostWindowManager ?: return
         val r = root ?: return
         if (!r.isAttachedToWindow) {
-            // The window has already been torn down (or hasn't finished attaching).
-            // updateViewLayout in either state throws on some OEMs.
             return
         }
         val metrics = DisplayMetrics()
@@ -671,32 +541,12 @@ class OverlayManager(private val ctx: Context) {
         Log.i(TAG, "Overlay geometry synced to ${newW}x${newH}")
     }
 
-    /**
-     * Sets the overlay window's `eSkipScreenshot` SurfaceFlinger flag so SurfaceFlinger
-     * excludes it from VirtualDisplay composition (MediaProjection capture) while rendering
-     * it normally on the physical display.
-     *
-     * Reflection path:
-     *   View.getViewRootImpl() (@hide, API 11+) → ViewRootImpl
-     *   ViewRootImpl.getSurfaceControl() (@hide, API 29+) → window root SurfaceControl
-     *   SurfaceControl.Transaction.setSkipScreenshot(@hide, API 12+)
-     *
-     * Note: rootSurfaceControl/getRootSurfaceControl() returns AttachedSurfaceControl, not
-     * ViewRootImpl, so getSurfaceControl() would throw NoSuchMethodException on that path.
-     */
     private fun installSkipScreenshot(host: View) {
         val apply: () -> Unit = {
             runCatching {
-                // getViewRootImpl() is @hide but stable since API 11 and returns ViewRootImpl
-                // directly — the object that owns the window's root SurfaceControl.
                 val viewRootImpl = host.javaClass.getMethod("getViewRootImpl").invoke(host)
                     ?: error("getViewRootImpl() returned null (view not attached?)")
 
-                // Get the window's SurfaceControl.
-                // Primary path:   ViewRootImpl.getSurfaceControl() — @hide, API 29+.
-                // Fallback path:  direct ViewRootImpl.mSurfaceControl field — some OEM
-                //   ROMs (MediaTek Android 13 confirmed) strip the accessor method while
-                //   leaving the underlying field intact in the class hierarchy.
                 val sc: SurfaceControl = run {
                     runCatching {
                         viewRootImpl.javaClass.getMethod("getSurfaceControl")
@@ -716,7 +566,6 @@ class OverlayManager(private val ctx: Context) {
                         cls = cls.superclass
                     }
 
-                    // Third fallback: enumerate all fields by type — catches OEM renames.
                     val scFieldsFound = mutableListOf<String>()
                     var typeCls: Class<*>? = viewRootImpl.javaClass
                     while (typeCls != null) {
@@ -737,10 +586,6 @@ class OverlayManager(private val ctx: Context) {
                     }
                     Log.i("lsfg-vk-loop", "installSkipScreenshot: type-search SC-typed fields: $scFieldsFound")
 
-                    // Fourth fallback: Android 12+ BLAST pipeline — ViewRootImpl stores a
-                    // BLASTBufferQueue which owns the window's SurfaceControl internally.
-                    // Some OEM ROMs strip all direct SC fields from ViewRootImpl but leave
-                    // the BLASTBufferQueue field intact.
                     val bbqClass = runCatching {
                         Class.forName("android.graphics.BLASTBufferQueue")
                     }.getOrNull()
@@ -773,8 +618,6 @@ class OverlayManager(private val ctx: Context) {
                         }
                     }
 
-                    // All paths exhausted — dump surface/blast/buffer related field names from
-                    // the ViewRootImpl hierarchy so we can see what the OEM actually has.
                     val relatedFields = mutableListOf<String>()
                     var dumpCls: Class<*>? = viewRootImpl.javaClass
                     while (dumpCls != null) {
@@ -794,8 +637,6 @@ class OverlayManager(private val ctx: Context) {
                     error("getSurfaceControl() missing and no SurfaceControl field found in class hierarchy")
                 }
 
-                // Verify the native handle is non-zero — it is 0 if relayoutWindow()
-                // hasn't run yet. The onSurfaceTextureAvailable retry guarantees it is set.
                 val nativeHandle = runCatching {
                     sc.javaClass.getDeclaredField("mNativeObject")
                         .also { it.isAccessible = true }.getLong(sc)
@@ -805,8 +646,6 @@ class OverlayManager(private val ctx: Context) {
                     error("SurfaceControl native handle is 0 — relayoutWindow not yet run; onSurfaceTextureAvailable will retry")
                 }
 
-                // setSkipScreenshot (@hide) — layer skipped during VirtualDisplay composition
-                // (MediaProjection) but rendered normally on physical display.
                 val txn = SurfaceControl.Transaction()
                 val method = txn.javaClass.getMethod(
                     "setSkipScreenshot",
