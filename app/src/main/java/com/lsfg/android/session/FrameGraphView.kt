@@ -1,5 +1,7 @@
 package com.lsfg.android.session
 
+import com.lsfg.android.R
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -186,18 +188,21 @@ class FrameGraphView(ctx: Context) : View(ctx) {
         var x = padL
 
         // Real: Green
+        val realLabel = context.getString(R.string.graph_real)
+        val genLabel = context.getString(R.string.graph_generated)
+        val totalLabel = context.getString(R.string.graph_total)
         canvas.drawRect(x, y - swatchH, x + swatchW, y, realPaint)
-        canvas.drawText("real", x + swatchW + dp(3f), y, legendPaint)
-        x += swatchW + dp(3f) + legendPaint.measureText("real") + dp(10f)
+        canvas.drawText(realLabel, x + swatchW + dp(3f), y, legendPaint)
+        x += swatchW + dp(3f) + legendPaint.measureText(realLabel) + dp(10f)
 
         // Generated: Orange
         canvas.drawRect(x, y - swatchH, x + swatchW, y, genPaint)
-        canvas.drawText("generated", x + swatchW + dp(3f), y, legendPaint)
-        x += swatchW + dp(3f) + legendPaint.measureText("generated") + dp(10f)
+        canvas.drawText(genLabel, x + swatchW + dp(3f), y, legendPaint)
+        x += swatchW + dp(3f) + legendPaint.measureText(genLabel) + dp(10f)
 
         // Total: Cyan
         canvas.drawRect(x, y - swatchH, x + swatchW, y, totalPaint)
-        canvas.drawText("total", x + swatchW + dp(3f), y, legendPaint)
+        canvas.drawText(totalLabel, x + swatchW + dp(3f), y, legendPaint)
     }
 
     private fun dp(v: Float): Float =
