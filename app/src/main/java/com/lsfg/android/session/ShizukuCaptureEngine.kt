@@ -1,4 +1,5 @@
 package com.lsfg.android.session
+import com.lsfg.android.R
 
 import android.content.ComponentName
 import android.content.Context
@@ -98,7 +99,7 @@ class ShizukuCaptureEngine(
         val targetUid = runCatching {
             ctx.packageManager.getApplicationInfo(targetPackage, 0).uid
         }.getOrElse {
-            errorListener?.onError("Target package not found: $targetPackage")
+            errorListener?.onError(ctx.getString(R.string.capture_err_target_not_found, targetPackage))
             return
         }
 
@@ -114,7 +115,7 @@ class ShizukuCaptureEngine(
             LsfgLog.i(TAG, "Shizuku ${if (metricsOnly) "metrics" else "capture"} started package=$targetPackage uid=$targetUid ${width}x${height}")
         }.onFailure {
             LsfgLog.w(TAG, "Shizuku startCapture failed", it)
-            errorListener?.onError("Shizuku start failed: ${it.message ?: it.javaClass.simpleName}")
+            errorListener?.onError(ctx.getString(R.string.capture_err_shizuku_start, it.message ?: it.javaClass.simpleName))
         }
     }
 
@@ -240,14 +241,14 @@ class ShizukuCaptureEngine(
 
     private fun bind() {
         if (!isReady()) {
-            errorListener?.onError("Shizuku is not running or permission is missing")
+            errorListener?.onError(ctx.getString(R.string.capture_err_shizuku_unavailable))
             return
         }
         runCatching {
             Shizuku.bindUserService(userServiceArgs(), connection)
         }.onFailure {
             LsfgLog.w(TAG, "bindUserService failed", it)
-            errorListener?.onError("Shizuku bind failed: ${it.message ?: it.javaClass.simpleName}")
+            errorListener?.onError(ctx.getString(R.string.capture_err_shizuku_bind, it.message ?: it.javaClass.simpleName))
         }
     }
 
@@ -277,7 +278,7 @@ class ShizukuCaptureEngine(
         }
 
         override fun onError(message: String?) {
-            errorListener?.onError(message ?: "Unknown Shizuku capture error")
+            errorListener?.onError(message ?: ctx.getString(R.string.capture_err_shizuku_unknown))
         }
 
         override fun onFrameMetrics(timestampNs: Long, frameTimeNs: Long, pacingJitterNs: Long) {
