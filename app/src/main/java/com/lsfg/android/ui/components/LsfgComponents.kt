@@ -48,11 +48,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import com.lsfg.android.ui.theme.LsfgAccentGlow
 import com.lsfg.android.ui.theme.LsfgPrimary
 import com.lsfg.android.ui.theme.LsfgStatusBad
 import com.lsfg.android.ui.theme.LsfgStatusGood
 import com.lsfg.android.ui.theme.LsfgStatusWarn
+import com.lsfg.android.R
 
 /**
  * A card with subtle surface elevation used as the base container throughout the UI.
@@ -285,7 +287,7 @@ fun SessionCTA(
             )
             Spacer(Modifier.size(8.dp))
             Text(
-                text = if (running) "Session running" else "Session idle",
+                text = if (running) stringResource(R.string.session_running) else stringResource(R.string.session_idle),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -314,7 +316,7 @@ fun SessionCTA(
                 )
                 Spacer(Modifier.size(10.dp))
                 Text(
-                    text = if (running) "STOP SESSION" else "START SESSION",
+                    text = if (running) stringResource(R.string.session_stop) else stringResource(R.string.session_start),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.sp,
@@ -504,7 +506,7 @@ fun LsfgTopBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
